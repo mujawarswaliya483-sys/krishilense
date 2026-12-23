@@ -103,8 +103,8 @@ def create_advisory(payload: AdvisoryRequest):
                             "rainfall_7d": round(precip_sum)
                         }
                         
+                        weather_list = []
                         if len(times) >= 56:
-                            weather_list = []
                             for i in range(0, 56, 7):
                                 w_precip = [x for x in precips[i:i+7] if x is not None]
                                 w_temp = [x for x in temps[i:i+7] if x is not None]

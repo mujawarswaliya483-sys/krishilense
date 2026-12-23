@@ -73,6 +73,22 @@ const nav = [
 
 const money = n => `₹${Number(n || 0).toLocaleString('en-IN')}`
 
+const fmtShortDate = iso => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })
+}
+
+const getGreeting = () => {
+  const h = new Date().getHours()
+  if (h < 12) return 'Good morning'
+  if (h < 17) return 'Good afternoon'
+  return 'Good evening'
+}
+
+const getHeaderDate = () =>
+  new Date().toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).toUpperCase()
+
 function SideNav({ page, setPage, open, setOpen, displayName, onSignOut, onEditFarm }) {
   const { uiData, health } = useApp()
   const farm = uiData?.farm || defaultFarm
@@ -135,11 +151,21 @@ function SideNav({ page, setPage, open, setOpen, displayName, onSignOut, onEditF
               <MoreHorizontal size={16} />
             </div>
             <strong>Kharif 2026</strong>
-            <div className="season-progress"><i /></div>
-            <div className="season-caption">
-              <span>{harvest.cropStage ? harvest.cropStage.split('(')[0] : 'Crop stage'}</span>
-              <b>{harvest.daysAfterSowing ? `${harvest.daysAfterSowing} DAS` : '78%'}</b>
-            </div>
+            {(() => {
+              const das = Number(harvest.daysAfterSowing || 0)
+              const dth = Number(harvest.daysToHarvest || 0)
+              const total = das + dth > 0 ? das + dth : 100
+              const pct = Math.min(100, Math.max(0, Math.round((das / total) * 100)))
+              return (
+                <>
+                  <div className="season-progress"><i style={{ width: `${pct}%` }} /></div>
+                  <div className="season-caption">
+                    <span>{harvest.cropStage ? harvest.cropStage.split('(')[0] : 'Crop stage'}</span>
+                    <b>{harvest.daysAfterSowing !== undefined ? `${harvest.daysAfterSowing} DAS` : `${pct}%`}</b>
+                  </div>
+                </>
+              )
+            })()}
           </div>
 
           <button className="profile-row cursor-pointer" title="Return to sign in" onClick={onSignOut}>
@@ -303,20 +329,27 @@ function FieldVisual({ location, area }) {
   )
 }
 
-function HarvestTimeline({ stageTip }) {
+function HarvestTimeline() {
+  const { uiData } = useApp()
+  const harvest = uiData?.harvest || {}
+  const farm = uiData?.farm || defaultFarm
+  const das = Number(harvest.daysAfterSowing ?? 0)
+  const dth = Number(harvest.daysToHarvest ?? 0)
+  const total = das + dth > 0 ? das + dth : 100
+  const pct = Math.min(96, Math.max(4, Math.round((das / total) * 100)))
+
   return (
     <div className="timeline">
       <div className="timeline-head">
-        <span>JUL</span>
-        <span>AUG</span>
-        <span>SEP</span>
-        <span>OCT</span>
-        <span>NOV</span>
+        <span>SOWN: {fmtShortDate(farm.sowing)}</span>
+        <span>VEGETATIVE</span>
+        <span>POD FILLING</span>
+        <span>HARVEST: {fmtShortDate(harvest.expectedDate)}</span>
       </div>
       <div className="timeline-track">
-        <div className="timeline-past" style={{ width: '75%' }} />
+        <div className="timeline-past" style={{ width: `${pct}%` }} />
         <div className="timeline-window"><i /><i /></div>
-        <div className="today-line" style={{ left: '76%' }}>
+        <div className="today-line" style={{ left: `${pct}%` }}>
           <span>TODAY</span>
         </div>
       </div>
@@ -335,6 +368,10 @@ function DateSimulator() {
   const farm = uiData?.farm || defaultFarm
   const [sowingDate, setSowingDate] = useState(farm.sowing || '2026-06-20')
 
+  useEffect(() => {
+    if (farm.sowing) setSowingDate(farm.sowing)
+  }, [farm.sowing])
+
   const t = {
     en: { title: 'Plan Ahead: Simulate Alternate Sowing Date Benefits', desc: 'Select a custom sowing date to instantly forecast changes in crop condition, harvest timing, yield benefits, and optimal market prices. The ML model will guide you on the estimated benefits or risks.', btn: 'Calculate Benefits', loading: 'Simulating...' },
     mr: { title: 'पुढचे नियोजन: वेगळ्या पेरणीच्या तारखेचे फायदे तपासा', desc: 'पेरणीची नवीन तारीख निवडा आणि पिकाची स्थिती, कापणीची वेळ, उत्पादनातील फायदे आणि सर्वोत्तम बाजारभाव कसा बदलेल याचा लगेच अंदाज घ्या.', btn: 'फायदे तपासा', loading: 'तपासत आहे...' },
@@ -344,11 +381,12 @@ function DateSimulator() {
 
   const handleSimulate = async () => {
     try {
+      const safeVariety = String(farm.variety || '').toLowerCase().includes('js 335') ? 'medium' : farm.variety
       await runAdvisory({
         ...farm,
         sowing_date: sowingDate,
         acres: parseFloat(farm.area?.split(' ')[0] || 5),
-        variety: farm.variety
+        variety: safeVariety
       })
     } catch (err) {
       console.error(err)
@@ -400,15 +438,18 @@ function Dashboard({ setPage, displayName, onEditFarm }) {
   const cropHealth = uiData?.cropHealth || {}
   const alerts = uiData?.alerts || []
   const weatherSummary = uiData?.weatherSummary || { avg_temp: 29, humidity: 68, rainfall_7d: 18 }
+  const ndviSeries = uiData?.chartData?.ndvi?.length ? uiData.chartData.ndvi : defaultNdvi
+  const ndviPeak = ndviSeries.reduce((best, cur) => (cur.value > best.value ? cur : best), ndviSeries[0])
+  const ndviLatest = ndviSeries[ndviSeries.length - 1]
 
   return (
     <>
       <div className="welcome-row">
         <div>
           <div className="eyebrow welcome-eyebrow">
-            THURSDAY, 08 OCTOBER 2026 <span className="eyebrow-divider">/</span> KHARIF SEASON
+            {getHeaderDate()} <span className="eyebrow-divider">/</span> KHARIF SEASON
           </div>
-          <h1>Good evening, {displayName.split(' ')[0]} <span className="wave">✳</span></h1>
+          <h1>{getGreeting()}, {displayName.split(' ')[0]} <span className="wave">✳</span></h1>
           <p>Here’s the latest ML outlook and mandi strategy for your soybean crop.</p>
         </div>
         <button className="button button-outline cursor-pointer" onClick={onEditFarm} title="Selected season: Kharif 2026">
@@ -477,8 +518,16 @@ function Dashboard({ setPage, displayName, onEditFarm }) {
         />
         <Metric
           label="Expected harvest"
-          value={harvest.window ? `${harvest.window[0]?.slice(5)} → ${harvest.window[1]?.slice(5)}` : 'Late Sep – Early Oct'}
-          sub={harvest.daysToHarvest !== undefined ? (harvest.daysToHarvest > 0 ? `${harvest.daysToHarvest} days remaining` : `Stage: ${harvest.cropStage || 'Maturity'}`) : 'Estimated window'}
+          value={harvest.window ? `${fmtShortDate(harvest.window[0])} → ${fmtShortDate(harvest.window[1])}` : 'Late Sep – Early Oct'}
+          sub={
+            harvest.daysToHarvest !== undefined
+              ? harvest.daysToHarvest > 0
+                ? `${harvest.daysToHarvest} days remaining`
+                : harvest.daysToHarvest === 0
+                  ? 'Harvest window reached today'
+                  : `${Math.abs(harvest.daysToHarvest)} days past expected date`
+              : 'Estimated window'
+          }
           icon={CalendarDays}
           tone="amber"
         />
@@ -508,8 +557,8 @@ function Dashboard({ setPage, displayName, onEditFarm }) {
           </div>
           <NDVIChart />
           <div className="chart-footer">
-            <span><b>0.72</b> Peak · 31 Aug</span>
-            <span><b>{(cropHealth.now || 0.61).toFixed(2)}</b> Latest · 02 Oct</span>
+            <span><b>{ndviPeak.value}</b> Peak · {ndviPeak.month}</span>
+            <span><b>{(cropHealth.now || ndviLatest.value).toFixed(2)}</b> Latest · {ndviLatest.month}</span>
             <button onClick={() => setPage('crop')}>View crop analysis <ArrowRight size={13} /></button>
           </div>
         </section>
@@ -713,25 +762,38 @@ function CropPage() {
             <span className="select-button">Season to date</span>
           </div>
           <div className="ndvi-stats">
-            <div>
-              <span>Latest NDVI</span>
-              <b>{(cropHealth.now || 0.61).toFixed(2)}</b>
-              <small>02 October 2026</small>
-            </div>
-            <div>
-              <span>Change from peak</span>
-              <b className="neutral">−0.11</b>
-              <small>Maturity yellowing</small>
-            </div>
-            <div>
-              <span>Data quality</span>
-              <b className="quality-good">High</b>
-              <small>Cloud-filtered composite</small>
-            </div>
+            {(() => {
+              const ndviList = uiData?.chartData?.ndvi?.length ? uiData.chartData.ndvi : defaultNdvi
+              const peakPt = ndviList.reduce((best, cur) => (cur.value > best.value ? cur : best), ndviList[0])
+              const latestPt = ndviList[ndviList.length - 1]
+              const latestVal = cropHealth.now || latestPt.value
+              const diff = (latestVal - peakPt.value).toFixed(2)
+              return (
+                <>
+                  <div>
+                    <span>Latest NDVI</span>
+                    <b>{latestVal.toFixed(2)}</b>
+                    <small>{latestPt.month}</small>
+                  </div>
+                  <div>
+                    <span>Change from peak</span>
+                    <b className="neutral">{Number(diff) >= 0 ? `+${diff}` : diff}</b>
+                    <small>Peak on {peakPt.month}</small>
+                  </div>
+                  <div>
+                    <span>Data quality</span>
+                    <b className="quality-good">High</b>
+                    <small>Cloud-filtered composite</small>
+                  </div>
+                </>
+              )
+            })()}
           </div>
           <div className="chart-legend">
             <span><i className="legend-green" /> NDVI</span>
-            <span className="legend-latest">Peak vegetation <b>0.72</b></span>
+            <span className="legend-latest">
+              Peak vegetation <b>{(uiData?.chartData?.ndvi?.length ? uiData.chartData.ndvi : defaultNdvi).reduce((m, c) => Math.max(m, c.value), 0).toFixed(2)}</b>
+            </span>
           </div>
           <NDVIChart />
           <div className="chart-footer">
@@ -896,23 +958,31 @@ function YieldPage() {
         <div className="harvest-window">
           <div className="calendar-tile">
             <CalendarDays size={20} />
-            <span>{harvest.expectedDate ? harvest.expectedDate.slice(5, 7) : 'SEP'}</span>
+            <span>
+              {harvest.expectedDate
+                ? new Date(harvest.expectedDate).toLocaleDateString('en-US', { month: 'short' }).toUpperCase()
+                : 'SEP'}
+            </span>
           </div>
           <div>
             <strong>
-              {harvest.window ? `${harvest.window[0]} to ${harvest.window[1]}` : yieldInfo.harvest}
+              {harvest.window ? `${fmtShortDate(harvest.window[0])} to ${fmtShortDate(harvest.window[1])}` : yieldInfo.harvest}
             </strong>
             <span>
               Expected date: {harvest.expectedDate || '2026-09-28'} · {harvest.cropStage || 'Maturity'}
             </span>
           </div>
           <Pill type="success">
-            {harvest.daysToHarvest !== undefined && harvest.daysToHarvest > 0
-              ? `${harvest.daysToHarvest} days left`
+            {harvest.daysToHarvest !== undefined
+              ? harvest.daysToHarvest > 0
+                ? `${harvest.daysToHarvest} days left`
+                : harvest.daysToHarvest === 0
+                  ? 'Harvest due'
+                  : `${Math.abs(harvest.daysToHarvest)}d past`
               : 'Approaching'}
           </Pill>
         </div>
-        <HarvestTimeline stageTip={harvest.stageTip} />
+        <HarvestTimeline />
       </div>
 
       {/* Model Methodology & Explanation Card */}
@@ -1590,9 +1660,11 @@ function DataPage() {
         <div className="confidence-emblem"><ShieldCheck size={22} /></div>
         <div className="confidence-summary-copy">
           <div className="eyebrow">SYSTEM STATUS</div>
-          <h2>API Healthy & Model Loaded</h2>
+          <h2>{health ? 'API Healthy & Model Loaded' : 'Offline Estimate Mode (Backend Not Running)'}</h2>
           <p>
-            Connected to Python ML backend. Model Version {health?.model_version || '0.2.0'}, trained at {health?.trained_at || '2026-10-08'}.
+            {health
+              ? `Connected to Python ML backend. Model Version ${health.model_version || '0.2.0'}, trained at ${health.trained_at || '2026-10-08'}.`
+              : 'Python ML backend on port 8000 is not connected. Calculations are running using calibrated offline Sangli formulas.'}
           </p>
         </div>
         <div className="confidence-summary-score">

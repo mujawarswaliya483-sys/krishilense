@@ -16,7 +16,8 @@ import {
   Sprout,
   TrendingUp
 } from 'lucide-react'
-import farmerIllustration from './farmer-illustration.png'
+import farmerInspecting from './assets/farmer_inspecting_crop.jpg'
+import soybeanCloseup from './assets/soybean_crop_closeup.jpg'
 import { useApp } from './context/AppContext'
 
 const copy = {
@@ -229,7 +230,7 @@ const copy = {
   }
 }
 
-export function WelcomeScreen({ name, language, onAnalyze, onWorkspace, onSignOut }) {
+export function WelcomeScreen({ name, language, onAnalyze, onSignOut }) {
   const t = copy[language] || copy.en
   return (
     <main className="flow-page" lang={language}>
@@ -252,26 +253,35 @@ export function WelcomeScreen({ name, language, onAnalyze, onWorkspace, onSignOu
           <h1>{t.welcomeTitle}</h1>
           <p>{t.welcomeBody}</p>
           <div className="flow-actions">
-            <button className="flow-primary" onClick={onAnalyze}>
-              {t.analyze}<ArrowRight size={17} />
+            <button className="flow-primary flow-primary-hero" onClick={onAnalyze}>
+              {t.analyze}<ArrowRight size={18} />
             </button>
-            {onWorkspace && (
-              <button className="button button-outline flow-alt-btn" onClick={onWorkspace}>
-                Explore demo workspace <ArrowRight size={15} />
-              </button>
-            )}
-            <span><Check size={14} />{t.time}</span>
+            <span className="flow-time-pill"><Check size={15} />{t.time}</span>
           </div>
         </div>
 
-        <div className="flow-graphic">
-          <div className="flow-ring ring-a" />
-          <div className="flow-ring ring-b" />
-          <div className="flow-center"><Sprout size={34} /></div>
-          <span className="flow-graphic-label"><Leaf size={14} />Sangli Calibrated</span>
-          <span className="flow-graphic-dot dot-a" />
-          <span className="flow-graphic-dot dot-b" />
-          <span className="flow-graphic-dot dot-c" />
+        <div className="flow-preview-card">
+          <div className="flow-preview-img">
+            <img src={soybeanCloseup} alt="Healthy soybean crop in Sangli" />
+            <span className="flow-preview-badge">
+              <Leaf size={13} />
+              Sangli Calibrated · Kharif 2026
+            </span>
+          </div>
+          <div className="flow-preview-stats">
+            <div>
+              <small>Coverage</small>
+              <strong>10 Talukas</strong>
+            </div>
+            <div>
+              <small>Training Data</small>
+              <strong>2017–2026</strong>
+            </div>
+            <div>
+              <small>Outputs</small>
+              <strong>Harvest &amp; Mandi</strong>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -296,6 +306,19 @@ export function WelcomeScreen({ name, language, onAnalyze, onWorkspace, onSignOu
         </article>
       </section>
 
+      <section className="flow-coverage">
+        <div className="flow-coverage-left">
+          <span className="eyebrow">SANGLI DISTRICT COVERAGE</span>
+          <h3>Calibrated across all 10 talukas &amp; regional APMC mandis</h3>
+          <p>Select your taluka, soil type, and soybean variety in the next step to get harvest dates, yield ranges, and sell-vs-hold guidance.</p>
+        </div>
+        <div className="flow-taluka-chips">
+          {['Miraj', 'Tasgaon', 'Walwa', 'Palus', 'Kadegaon', 'Khanapur', 'Atpadi', 'Jath', 'Kavathe Mahankal', 'Shirala'].map(tal => (
+            <span key={tal} className="flow-taluka-chip">{t.talukas?.[tal] || tal}</span>
+          ))}
+        </div>
+      </section>
+
       <footer className="flow-footer">
         <ShieldCheck size={16} />
         <span>{t.trust}</span>
@@ -309,13 +332,13 @@ export function CropIntake({ language, onBack, onSubmit }) {
   const t = copy[language] || copy.en
   const { options, runAdvisory, loading } = useApp()
 
-  const [taluka, setTaluka] = useState('Miraj')
-  const [soil, setSoil] = useState('Medium black')
-  const [variety, setVariety] = useState('medium')
-  const [acres, setAcres] = useState(5)
-  const [sowingDate, setSowingDate] = useState('2026-06-20')
-  const [storageCost, setStorageCost] = useState(15)
-  const [interestRate, setInterestRate] = useState(1)
+  const [taluka, setTaluka] = useState('')
+  const [soil, setSoil] = useState('')
+  const [variety, setVariety] = useState('')
+  const [acres, setAcres] = useState('')
+  const [sowingDate, setSowingDate] = useState('')
+  const [storageCost, setStorageCost] = useState('')
+  const [interestRate, setInterestRate] = useState('')
   const [gps, setGps] = useState(null)
   const [geoStatus, setGeoStatus] = useState('idle')
   const [apiError, setApiError] = useState(null)
@@ -347,13 +370,16 @@ export function CropIntake({ language, onBack, onSubmit }) {
         soil,
         variety,
         acres: Number(acres),
-        storage_cost: Number(storageCost),
-        interest_rate: Number(interestRate)
+        storage_cost: storageCost === '' ? 15 : Number(storageCost),
+        interest_rate: interestRate === '' ? 1 : Number(interestRate)
       }
       const result = await runAdvisory(formPayload)
       onSubmit(result)
     } catch (err) {
-      setApiError(err?.detail || err?.message || 'Calculation error. Please verify input values.')
+      const detail = Array.isArray(err?.detail)
+        ? err.detail.map(d => (typeof d === 'string' ? d : d?.msg || JSON.stringify(d))).join(', ')
+        : err?.detail;
+      setApiError(detail || err?.message || 'Calculation error. Please verify input values.')
     }
   }
 
@@ -399,7 +425,11 @@ export function CropIntake({ language, onBack, onSubmit }) {
           </div>
 
           <div className="intake-illustration">
-            <img src={farmerIllustration} alt="Farmer analyzing crops in field" />
+            <img src={farmerInspecting} alt="Farmer inspecting soybean crop in Sangli field" />
+            <div className="intake-photo-caption">
+              <span>Sangli Kharif 2026</span>
+              <small>APMC Mandi &amp; Weather Calibrated</small>
+            </div>
           </div>
         </section>
 
@@ -408,6 +438,7 @@ export function CropIntake({ language, onBack, onSubmit }) {
             <div className="intake-card-head">
               <span className="eyebrow">{t.formKicker}</span>
               <h2>{t.formTitle}</h2>
+              <p>{t.formBody}</p>
             </div>
 
             {apiError && (
@@ -416,24 +447,47 @@ export function CropIntake({ language, onBack, onSubmit }) {
               </div>
             )}
 
-            {/* Taluka Selector */}
-            <label className="intake-field">
-              <span>{t.taluka} <i>*</i></span>
-              <div className="intake-input select-wrap">
-                <Compass size={16} />
-                <select 
-                  name="taluka" 
-                  required 
-                  value={taluka} 
-                  onChange={e => setTaluka(e.target.value)}
-                >
-                  {options?.talukas?.map(tal => (
-                    <option key={tal} value={tal}>{t.talukas?.[tal] || tal}</option>
-                  ))}
-                </select>
-                <ChevronDown size={15} className="select-arrow" />
-              </div>
-            </label>
+            <div className="intake-grid-2">
+              {/* Taluka Selector */}
+              <label className="intake-field">
+                <span>{t.taluka} <i>*</i></span>
+                <div className="intake-input select-wrap">
+                  <Compass size={16} />
+                  <select 
+                    name="taluka" 
+                    required 
+                    value={taluka} 
+                    onChange={e => setTaluka(e.target.value)}
+                  >
+                    <option value="" disabled>{t.talukaPlaceholder || 'Select taluka'}</option>
+                    {options?.talukas?.map(tal => (
+                      <option key={tal} value={tal}>{t.talukas?.[tal] || tal}</option>
+                    ))}
+                  </select>
+                  <ChevronDown size={15} className="select-arrow" />
+                </div>
+              </label>
+
+              {/* Soil Type */}
+              <label className="intake-field">
+                <span>{t.soil} <i>*</i></span>
+                <div className="intake-input select-wrap">
+                  <Leaf size={16} />
+                  <select 
+                    name="soil" 
+                    required 
+                    value={soil} 
+                    onChange={e => setSoil(e.target.value)}
+                  >
+                    <option value="" disabled>{t.soilPlaceholder || 'Select soil type'}</option>
+                    {options?.soils?.map(s => (
+                      <option key={s} value={s}>{t.soils?.[s] || s}</option>
+                    ))}
+                  </select>
+                  <ChevronDown size={15} className="select-arrow" />
+                </div>
+              </label>
+            </div>
 
             {/* GPS Location Box */}
             <div className="gps-box">
@@ -462,25 +516,6 @@ export function CropIntake({ language, onBack, onSubmit }) {
               )}
             </div>
 
-            {/* Soil Type */}
-            <label className="intake-field">
-              <span>{t.soil} <i>*</i></span>
-              <div className="intake-input select-wrap">
-                <Leaf size={16} />
-                <select 
-                  name="soil" 
-                  required 
-                  value={soil} 
-                  onChange={e => setSoil(e.target.value)}
-                >
-                  {options?.soils?.map(s => (
-                    <option key={s} value={s}>{t.soils?.[s] || s}</option>
-                  ))}
-                </select>
-                <ChevronDown size={15} className="select-arrow" />
-              </div>
-            </label>
-
             {/* Soybean Variety */}
             <label className="intake-field">
               <span>{t.variety} <i>*</i></span>
@@ -492,6 +527,7 @@ export function CropIntake({ language, onBack, onSubmit }) {
                   value={variety} 
                   onChange={e => setVariety(e.target.value)}
                 >
+                  <option value="" disabled>{t.varietyPlaceholder || 'Select soybean variety'}</option>
                   <option value="early">{t.varieties?.['early'] || 'Early (~90 days, e.g. JS 93-05)'}</option>
                   <option value="medium">{t.varieties?.['medium'] || 'Medium (~100 days, e.g. JS 335, Phule Kalyani)'}</option>
                   <option value="late">{t.varieties?.['late'] || 'Late (~110 days, e.g. KDS 726 Phule Sangam)'}</option>
@@ -500,58 +536,63 @@ export function CropIntake({ language, onBack, onSubmit }) {
               </div>
             </label>
 
-            {/* Acres */}
-            <label className="intake-field">
-              <span>{t.acres} <i>*</i></span>
-              <div className="intake-input">
-                <input 
-                  type="number" 
-                  step="0.5" 
-                  min="0.5" 
-                  max="100" 
-                  required 
-                  value={acres} 
-                  onChange={e => setAcres(e.target.value)}
-                />
-              </div>
-            </label>
+            <div className="intake-grid-2">
+              {/* Acres */}
+              <label className="intake-field">
+                <span>{t.acres} <i>*</i></span>
+                <div className="intake-input">
+                  <input 
+                    type="number" 
+                    step="0.5" 
+                    min="0.5" 
+                    max="100" 
+                    required 
+                    placeholder="Enter farm size (e.g. 5)"
+                    value={acres} 
+                    onChange={e => setAcres(e.target.value)}
+                  />
+                </div>
+              </label>
 
-            {/* Sowing Date */}
-            <label className="intake-field">
-              <span>{t.sowingDate} <i>*</i></span>
-              <div className="intake-input">
-                <CalendarDays size={16} />
-                <input 
-                  type="date" 
-                  required 
-                  value={sowingDate} 
-                  onChange={e => setSowingDate(e.target.value)}
-                />
-              </div>
-            </label>
+              {/* Sowing Date */}
+              <label className="intake-field">
+                <span>{t.sowingDate} <i>*</i></span>
+                <div className="intake-input">
+                  <CalendarDays size={16} />
+                  <input 
+                    type="date" 
+                    required 
+                    value={sowingDate} 
+                    onChange={e => setSowingDate(e.target.value)}
+                  />
+                </div>
+              </label>
+            </div>
 
             {/* Storage cost & interest rate */}
-            <div className="grid grid-cols-2 gap-3 pt-1">
+            <div className="intake-grid-2">
               <label className="intake-field">
-                <span className="text-[11px]">{t.storageCost}</span>
+                <span>{t.storageCost}</span>
                 <div className="intake-input">
                   <input 
                     type="number" 
                     min="0" 
                     max="60" 
+                    placeholder="e.g. 15"
                     value={storageCost} 
                     onChange={e => setStorageCost(e.target.value)}
                   />
                 </div>
               </label>
               <label className="intake-field">
-                <span className="text-[11px]">{t.interestRate}</span>
+                <span>{t.interestRate}</span>
                 <div className="intake-input">
                   <input 
                     type="number" 
                     step="0.1" 
                     min="0" 
                     max="5" 
+                    placeholder="e.g. 1.0"
                     value={interestRate} 
                     onChange={e => setInterestRate(e.target.value)}
                   />
@@ -584,11 +625,14 @@ export function CropIntake({ language, onBack, onSubmit }) {
   )
 }
 
-export function AnalysisReady({ language, farm, onEdit, onOverview, onWorkspace, onSignOut }) {
+export function AnalysisReady({ language, farm, onEdit, onWorkspace, onSignOut }) {
   const t = copy[language] || copy.en
   const { uiData } = useApp()
 
   const data = uiData || farm
+  const estRevenue = data?.sellingSignal?.revenueInr
+    ? `₹${Number(data.sellingSignal.revenueInr).toLocaleString('en-IN')}`
+    : null
 
   return (
     <main className="flow-page" lang={language}>
@@ -604,14 +648,14 @@ export function AnalysisReady({ language, farm, onEdit, onOverview, onWorkspace,
         </div>
       </header>
 
-      <section className="flow-welcome">
+      <section className="flow-welcome ready-hero">
         <div className="flow-welcome-copy">
           <div className="flow-kicker"><span /><span>{t.readyKicker}</span></div>
           <h1>{t.readyTitle}</h1>
           <p>{t.readyBody}</p>
 
           <div className="flow-actions">
-            <button className="flow-primary" onClick={onWorkspace}>
+            <button className="flow-primary flow-primary-hero" onClick={onWorkspace}>
               {t.workspace}<ArrowRight size={17} />
             </button>
             <button className="button button-outline flow-alt-btn" onClick={onEdit}>
@@ -620,67 +664,90 @@ export function AnalysisReady({ language, farm, onEdit, onOverview, onWorkspace,
           </div>
         </div>
 
-        {/* Live Model Summary Badge Card */}
-        <div className="p-6 rounded-2xl bg-[#EFF4EC] border border-[#E4E8E1] space-y-4 max-w-md w-full shadow-xs">
-          <div className="flex items-center justify-between pb-3 border-b border-[#E4E8E1]">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#426039]">
-              {data?.farm?.location} • {data?.farm?.area}
-            </span>
-            <span className="px-2 py-0.5 rounded bg-[#FFFFFF] border border-[#E4E8E1] text-[#426039] text-xs font-bold">
-              Kharif 2026
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 text-left">
-            <div className="p-3 rounded-xl bg-white border border-[#E4E8E1]">
-              <span className="text-[11px] text-[#5E645C] block mb-0.5">{t.readyYield}</span>
-              <strong className="text-lg font-bold text-[#1F2420] block">
-                {data?.yieldInfo?.range} <small className="text-xs font-normal">t/ha</small>
-              </strong>
-              <span className="text-[11px] text-[#426039] font-medium">
-                ≈ {data?.yieldInfo?.productionQuintals} total
-              </span>
-            </div>
-
-            <div className="p-3 rounded-xl bg-white border border-[#E4E8E1]">
-              <span className="text-[11px] text-[#5E645C] block mb-0.5">{t.readyHarvest}</span>
-              <strong className="text-sm font-bold text-[#1F2420] block">
-                {data?.harvest?.cropStage || 'Maturity stage'}
-              </strong>
-              <span className="text-[11px] text-[#5E645C]">
-                {data?.harvest?.daysToHarvest > 0 
-                  ? `in ${data.harvest.daysToHarvest} days` 
-                  : data?.yieldInfo?.harvest}
-              </span>
+        {/* Live Model Summary Card */}
+        <div className="ready-summary-card">
+          <div className="ready-summary-banner">
+            <img src={soybeanCloseup} alt="Soybean crop outlook" />
+            <div className="ready-summary-banner-bar">
+              <span>{data?.farm?.location} • {data?.farm?.area}</span>
+              <strong>{data?.farm?.season || 'Kharif 2026'}</strong>
             </div>
           </div>
 
-          <div className="p-3 rounded-xl bg-white border border-[#E4E8E1] text-left">
-            <span className="text-[11px] text-[#5E645C] block mb-0.5">{t.readyDecision}</span>
-            <div className="flex items-center gap-2">
-              <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded ${
-                data?.sellingSignal?.decision === 'HOLD' 
-                  ? 'bg-amber-100 text-amber-800' 
-                  : 'bg-emerald-100 text-emerald-800'
-              }`}>
-                {data?.sellingSignal?.signal || 'SELL AT HARVEST'}
-              </span>
-              <span className="text-xs text-[#1F2420] font-semibold">
-                Est. ₹{data?.sellingSignal?.expectedNetPrice?.toLocaleString('en-IN')}/q
-              </span>
+          <div className="ready-summary-body">
+            <div className="ready-metric-grid">
+              <div className="ready-metric-box">
+                <span className="ready-metric-label">{t.readyYield}</span>
+                <strong className="ready-metric-val">
+                  {data?.yieldInfo?.range} <small>t/ha</small>
+                </strong>
+                <span className="ready-metric-sub">≈ {data?.yieldInfo?.productionQuintals} total</span>
+              </div>
+
+              <div className="ready-metric-box">
+                <span className="ready-metric-label">{t.readyHarvest}</span>
+                <strong className="ready-metric-val-sm">
+                  {data?.harvest?.cropStage || 'Maturity stage'}
+                </strong>
+                <span className="ready-metric-sub">
+                  {data?.harvest?.daysToHarvest > 0
+                    ? `in ${data.harvest.daysToHarvest} days`
+                    : data?.yieldInfo?.harvest}
+                </span>
+              </div>
             </div>
-            {data?.sellingSignal?.reason && (
-              <p className="text-[11px] text-[#5E645C] mt-1.5 leading-snug">
-                {data.sellingSignal.reason}
-              </p>
-            )}
+
+            <div className="ready-strategy-box">
+              <div className="ready-strategy-top">
+                <span className="ready-metric-label">{t.readyDecision}</span>
+                {estRevenue && <span className="ready-rev-pill">Est. Revenue: {estRevenue}</span>}
+              </div>
+              <div className="ready-strategy-row">
+                <span className={`ready-decision-badge ${data?.sellingSignal?.decision === 'HOLD' ? 'hold' : 'sell'}`}>
+                  {data?.sellingSignal?.signal || 'SELL AT HARVEST'}
+                </span>
+                <span className="ready-price-est">
+                  Est. ₹{data?.sellingSignal?.expectedNetPrice?.toLocaleString('en-IN')}/q
+                </span>
+              </div>
+              {data?.sellingSignal?.reason && (
+                <p className="ready-strategy-reason">{data.sellingSignal.reason}</p>
+              )}
+            </div>
           </div>
         </div>
+      </section>
+
+      <section className="flow-benefits ready-farmer-notes">
+        <article>
+          <span className="flow-benefit-icon"><Leaf size={18} /></span>
+          <small>SOIL &amp; FIELD</small>
+          <h2>{data?.soil?.type || data?.farm?.soil || 'Soil Advisory'}</h2>
+          <p>{data?.soil?.note || 'Maintain balanced soil moisture during flowering and pod filling to avoid yield drop.'}</p>
+        </article>
+
+        <article>
+          <span className="flow-benefit-icon"><CalendarDays size={18} /></span>
+          <small>HARVEST PREP</small>
+          <h2>Window: {data?.yieldInfo?.harvest || 'Mid October'}</h2>
+          <p>{data?.harvest?.stageTip || 'Harvest when ~95% of pods turn brown and dry grain to ≤12% moisture before APMC sale.'}</p>
+        </article>
+
+        <article>
+          <span className="flow-benefit-icon"><TrendingUp size={18} /></span>
+          <small>WEATHER &amp; MANDI</small>
+          <h2>Sangli APMC: ₹{(data?.marketAnalysis?.priceNow || 4760).toLocaleString('en-IN')}/q</h2>
+          <p>
+            Current district weather: {data?.weatherSummary?.avg_temp ?? 29}°C, {data?.weatherSummary?.humidity ?? 68}% humidity,{' '}
+            {data?.weatherSummary?.rainfall_7d ?? 18} mm 7-day rain. Check moisture &amp; arrivals before transport.
+          </p>
+        </article>
       </section>
 
       <footer className="flow-footer">
         <ShieldCheck size={16} />
         <span>{t.readyDisclaimer}</span>
+        <span className="flow-footer-brand">KrishiLens • Sangli District</span>
       </footer>
     </main>
   )
