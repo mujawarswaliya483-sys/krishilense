@@ -54,7 +54,7 @@ app.add_middleware(
 )
 
 
-# Request Logging Middleware
+# Request Logging & Security Headers Middleware
 @app.middleware("http")
 async def log_requests_middleware(request: Request, call_next):
     start_time = time.time()
@@ -62,6 +62,9 @@ async def log_requests_middleware(request: Request, call_next):
     logger.info("--> %s %s (client: %s)", request.method, request.url.path, client_ip)
     try:
         response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         duration_ms = (time.time() - start_time) * 1000
         logger.info("<-- %s %s completed %d in %.2fms", request.method, request.url.path, response.status_code, duration_ms)
         return response

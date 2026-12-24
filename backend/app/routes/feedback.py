@@ -1,6 +1,7 @@
 import copy
 import csv
 import datetime as dt
+import hmac
 import logging
 import os
 import threading
@@ -32,6 +33,14 @@ def ensure_feedback_csv_exists(filepath: str):
             writer.writerow(["sowing_date", "harvest_date", "variety", "taluka", "recorded_at"])
 
 
+def _sanitize_csv_cell(value: str) -> str:
+    """Prevent CSV formula injection by prefixing dangerous leading characters."""
+    s = str(value or "")
+    if s.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return f"'{s}"
+    return s
+
+
 @router.post("/harvest-feedback", response_model=HarvestFeedbackResponse)
 def submit_harvest_feedback(payload: HarvestFeedbackRequest):
     """
@@ -43,10 +52,10 @@ def submit_harvest_feedback(payload: HarvestFeedbackRequest):
         ensure_feedback_csv_exists(feedback_file)
         recorded_at = dt.datetime.now().isoformat(timespec="seconds")
         row = [
-            str(payload.sowing_date),
-            str(payload.harvest_date),
-            payload.variety,
-            payload.taluka or "",
+            _sanitize_csv_cell(str(payload.sowing_date)),
+            _sanitize_csv_cell(str(payload.harvest_date)),
+            _sanitize_csv_cell(payload.variety),
+            _sanitize_csv_cell(payload.taluka or ""),
             recorded_at,
         ]
         with open(feedback_file, mode="a", newline="", encoding="utf-8") as f:
@@ -76,9 +85,9 @@ def retrain_harvest_model(x_api_key: Optional[str] = Header(default=None, alias=
     Requires at least 3 valid observations.
     Deep-copies the model before mutation, then atomically saves and hot-swaps.
     """
-    # Verify API Key
-    if not x_api_key or x_api_key != settings.ADMIN_API_KEY:
-        logger.warning("Unauthorized retrain attempt with key: %s", x_api_key)
+    # Verify API Key using constant-time comparison; never log raw key material
+    if not x_api_key or not hmac.compare_digest(x_api_key, settings.ADMIN_API_KEY):
+        logger.warning("Unauthorized retrain attempt rejected.")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or missing X-API-Key header."

@@ -12,14 +12,23 @@ import { transformAdvisoryData } from "../data";
 const AppContext = createContext(null);
 
 export function AppProvider({ children }) {
-  const [profile, setProfile] = useState(() => {
+  const [profile, setProfileState] = useState(() => {
     try {
       const saved = localStorage.getItem("farmerProfile");
-      return saved ? JSON.parse(saved) : { name: "Ramesh Patil", mobile: "9876543210", location: "Miraj, Sangli" };
+      return saved ? JSON.parse(saved) : { name: "Farmer", mobile: "", location: "Miraj, Sangli" };
     } catch {
-      return { name: "Ramesh Patil", mobile: "9876543210", location: "Miraj, Sangli" };
+      return { name: "Farmer", mobile: "", location: "Miraj, Sangli" };
     }
   });
+
+  const setProfile = (next) => {
+    setProfileState(next);
+    try {
+      localStorage.setItem("farmerProfile", JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
 
   const [options, setOptions] = useState({
     talukas: [

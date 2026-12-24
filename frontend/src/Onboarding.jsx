@@ -1,6 +1,5 @@
 import React, { useState } from 'react'
 import {
-  Activity,
   ArrowLeft,
   ArrowRight,
   CalendarDays,
@@ -10,7 +9,6 @@ import {
   Crosshair,
   Leaf,
   LogOut,
-  MapPin,
   RefreshCw,
   ShieldCheck,
   Sprout,

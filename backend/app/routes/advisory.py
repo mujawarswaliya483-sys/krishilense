@@ -20,7 +20,6 @@ TALUKA_COORDS = {
     "Tasgaon": {"lat": 17.03, "lon": 74.60},
     "Walwa": {"lat": 17.05, "lon": 74.37}
 }
-router = APIRouter()
 
 
 @router.post("/advisory", response_model=Dict[str, Any])

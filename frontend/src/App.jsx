@@ -8,7 +8,6 @@ import {
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
-  Bell,
   CalendarDays,
   Check,
   ChevronDown,
@@ -17,14 +16,11 @@ import {
   Cloud,
   CloudRain,
   Compass,
-  Cpu,
   Droplets,
   Eye,
-  FileText,
   Gauge,
   Layers3,
   Leaf,
-  LogOut,
   MapPin,
   Menu,
   MoreHorizontal,
@@ -90,7 +86,7 @@ const getHeaderDate = () =>
   new Date().toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).toUpperCase()
 
 function SideNav({ page, setPage, open, setOpen, displayName, onSignOut, onEditFarm }) {
-  const { uiData, health } = useApp()
+  const { uiData } = useApp()
   const farm = uiData?.farm || defaultFarm
   const harvest = uiData?.harvest || {}
 
@@ -367,10 +363,12 @@ function DateSimulator() {
   const { uiData, runAdvisory, loading, language } = useApp()
   const farm = uiData?.farm || defaultFarm
   const [sowingDate, setSowingDate] = useState(farm.sowing || '2026-06-20')
+  const [prevFarmSowing, setPrevFarmSowing] = useState(farm.sowing)
 
-  useEffect(() => {
-    if (farm.sowing) setSowingDate(farm.sowing)
-  }, [farm.sowing])
+  if (farm.sowing && farm.sowing !== prevFarmSowing) {
+    setPrevFarmSowing(farm.sowing)
+    setSowingDate(farm.sowing)
+  }
 
   const t = {
     en: { title: 'Plan Ahead: Simulate Alternate Sowing Date Benefits', desc: 'Select a custom sowing date to instantly forecast changes in crop condition, harvest timing, yield benefits, and optimal market prices. The ML model will guide you on the estimated benefits or risks.', btn: 'Calculate Benefits', loading: 'Simulating...' },
@@ -702,7 +700,6 @@ function CropPage() {
   const harvest = uiData?.harvest || {}
   const cropHealth = uiData?.cropHealth || {}
   const soil = uiData?.soil || {}
-  const alerts = uiData?.alerts || []
   const factors = uiData?.factors || defaultFactors
 
   return (
@@ -881,21 +878,32 @@ function YieldPage() {
   const [feedbackDate, setFeedbackDate] = useState('2026-09-28')
   const [feedbackYield, setFeedbackYield] = useState('')
   const [feedbackSent, setFeedbackSent] = useState(false)
+  const [feedbackError, setFeedbackError] = useState(null)
   const [submittingFeedback, setSubmittingFeedback] = useState(false)
 
   const handleFeedbackSubmit = async (e) => {
     e.preventDefault()
+    setFeedbackError(null)
+    setFeedbackSent(false)
+    if (farm.sowing && feedbackDate <= farm.sowing) {
+      setFeedbackError('Actual harvest date must be after the sowing date.')
+      return
+    }
     setSubmittingFeedback(true)
     try {
+      const safeVariety = String(farm.variety || '').toLowerCase().includes('js 335') ? 'medium' : farm.variety
       await reportHarvest({
         sowing_date: farm.sowing,
         harvest_date: feedbackDate,
-        variety: farm.variety,
+        variety: safeVariety,
         taluka: farm.location.split(',')[0].trim()
       })
       setFeedbackSent(true)
     } catch (err) {
-      console.error(err)
+      const msg = err?.status === 0
+        ? 'Backend server is not running. Start the Python API on port 8000 to record harvest feedback.'
+        : (err?.detail || err?.message || 'Could not record harvest feedback.')
+      setFeedbackError(Array.isArray(msg) ? msg.join(', ') : msg)
     } finally {
       setSubmittingFeedback(false)
     }
@@ -1040,6 +1048,12 @@ function YieldPage() {
           )}
         </div>
 
+        {feedbackError && (
+          <div className="p-2.5 mt-3 rounded-md bg-red-50 border border-red-200 text-red-700 text-xs">
+            {feedbackError}
+          </div>
+        )}
+
         <form onSubmit={handleFeedbackSubmit} className="feedback-form-grid">
           <div>
             <label className="text-xs font-semibold text-[#3C4D39] block mb-1">Sowing Date</label>
@@ -1143,9 +1157,12 @@ function MarketPage() {
   const [query, setQuery] = useState('')
 
   const marketAnalysis = uiData?.marketAnalysis || {}
-  const currentPrice = marketAnalysis.priceNow || 0
-  const seasonality = marketReport?.analysis?.seasonality || {}
-  const arrivals = marketReport?.analysis?.arrivals || {}
+  const liveAnalysis = marketReport?.analysis || {}
+  const currentPrice = marketAnalysis.priceNow || liveAnalysis.price_now || 0
+  const last12m = liveAnalysis.last_12m || { low: 5855, high: 7250, percentile: 17, level: 'Low' }
+  const trendPct = liveAnalysis.trend_pct_per_month ?? -10.7
+  const bestMonth = liveAnalysis.seasonality?.best_months?.[0] || 'Dec'
+  const peakInflow = liveAnalysis.arrivals?.peak_months?.[0] || 'May'
 
   const p7 = uiData?.chartData?.prices7?.length ? uiData.chartData.prices7 : prices7;
   const p30 = uiData?.chartData?.prices30?.length ? uiData.chartData.prices30 : prices30;
@@ -1174,18 +1191,18 @@ function MarketPage() {
           </div>
           <div className="current-price">₹{currentPrice.toLocaleString('en-IN')} <small>/ quintal</small></div>
           <div className="price-context">
-            <span className="table-change up"><ArrowUpRight size={14} /> 17th Percentile</span>
-            <span>Level: Low versus 12-month range</span>
+            <span className="table-change up"><ArrowUpRight size={14} /> {last12m.percentile ?? 17}th Percentile</span>
+            <span>Level: {last12m.level || 'Low'} versus 12-month range</span>
           </div>
           <div className="price-minmax">
-            <span>12M Low <b>₹5,855</b></span>
+            <span>12M Low <b>₹{(last12m.low || 5855).toLocaleString('en-IN')}</b></span>
             <i />
-            <span>12M High <b>₹7,250</b></span>
+            <span>12M High <b>₹{(last12m.high || 7250).toLocaleString('en-IN')}</b></span>
           </div>
         </div>
 
-        <Metric label="Seasonality peak" value="December" sub="Indices: Dec 1.03 vs Oct 0.98" icon={TrendingUp} tone="blue" trend="+3.0% tilt" />
-        <Metric label="Market momentum" value={marketAnalysis.momentum || 'Falling'} sub="Trend: -10.7% / month" icon={TrendingDown} tone="amber" />
+        <Metric label="Seasonality peak" value={bestMonth} sub={`Peak arrivals: ${peakInflow}`} icon={TrendingUp} tone="blue" trend="+3.0% tilt" />
+        <Metric label="Market momentum" value={marketAnalysis.momentum || liveAnalysis.momentum || 'Falling'} sub={`Trend: ${trendPct}% / month`} icon={TrendingDown} tone="amber" />
         <Metric label="Data source" value="Sangli APMC" sub={`As of ${marketAnalysis.asOf || '2026-09-24'}`} icon={ShieldCheck} tone="green" />
       </div>
 
@@ -1307,8 +1324,11 @@ function SellingPage() {
 
   const handleRecalculate = async () => {
     try {
+      const safeVariety = String(farm.variety || '').toLowerCase().includes('js 335') ? 'medium' : farm.variety
       await runAdvisory({
         ...farm,
+        acres: parseFloat(farm.area?.split(' ')[0] || 5),
+        variety: safeVariety,
         storage_cost: Number(storageCost),
         interest_rate: Number(interestRate)
       })
